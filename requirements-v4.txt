@@ -1,0 +1,14 @@
+# Runtime dependencies for Raspberry Pi OS / Python 3.11–3.13
+requests>=2.32,<3
+python-dotenv>=1.0,<2
+numpy>=1.26,<3
+sounddevice>=0.5,<1
+onnxruntime>=1.20,<2
+scipy>=1.10,<2
+scikit-learn>=1.4,<2
+tqdm>=4,<5
+google-genai>=1.0,<2
+edge-tts>=7,<8
+tidalapi>=0.8,<1
+pychromecast>=14,<15
+yt-dlp>=2025.10.14,<2026.1.1

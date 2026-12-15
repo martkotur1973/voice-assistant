@@ -1,0 +1,6 @@
+# .shellcheckrc — SPEC-code-structure-tooling.md §4.2
+# severity задаётся флагом shellcheck -S warning (директивы severity в rc нет, SC1107).
+shell=bash
+external-sources=false
+# Базовая линия шага 1 (замечания из замера SPEC); убирать по одному в шаге 3.
+disable=SC2012,SC2015,SC2016,SC2024,SC2034,SC2329,SC2337

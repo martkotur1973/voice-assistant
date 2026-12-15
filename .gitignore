@@ -1,0 +1,40 @@
+# secrets
+.env
+.env.*
+!.env.example
+cloudflare.ini
+**/*htpasswd*
+config.local.yml
+**/config.local.yml
+smart-home-*.json
+*-credentials.json
+**/*service-account*.json
+!**/*service-account*.example.json
+!google-service-account.example.json
+*.pem
+id_rsa*
+id_ed25519*
+
+# python
+venv/
+**/venv/
+__pycache__/
+*.pyc
+
+# archives / backups
+*.zip
+*.tar.gz
+*.bak
+_to_delete/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# локальные проверки качества (SPEC tooling)
+.basedpyright/
+
+
+# локальная генерация скриншотов
+docs/_shot_src/
+docs/_make_shot_pages.py

@@ -1,0 +1,15 @@
+{
+    "typeCheckingMode": "standard",
+    "pythonVersion": "3.11",
+    "reportMissingImports": "none",
+    "reportMissingModuleSource": "none",
+    "include": [
+        "."
+    ],
+    "exclude": [
+        "**/tests",
+        "**/venv",
+        "**/.venv",
+        "**/__pycache__"
+    ]
+}

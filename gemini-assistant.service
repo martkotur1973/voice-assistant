@@ -1,0 +1,49 @@
+[Unit]
+Description=Gemini Assistant V4
+After=network-online.target sound.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+# 180 с, не 120: один ход STT+модель+TTS бывает длиннее 120 с.
+# Главный цикл шлёт WATCHDOG примерно каждые 30 с (activity.ping_watchdog).
+WatchdogSec=180
+TimeoutStartSec=180
+User=assistant
+Group=assistant
+SupplementaryGroups=audio
+# AmbientCapabilities остаются при NoNewPrivileges: systemd выставляет их до exec.
+# После старта CapAmb в /proc/<MainPID>/status должен содержать cap_net_bind_service.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+WorkingDirectory=/opt/gemini-assistant
+Environment=HOME=/var/lib/gemini-assistant
+Environment=XDG_CACHE_HOME=/var/lib/gemini-assistant/cache
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ASSISTANT_DATA_DIR=/var/lib/gemini-assistant
+Environment=ASSISTANT_CODE_DIR=/opt/gemini-assistant
+Environment=ASSISTANT_ENV_FILE=/var/lib/gemini-assistant/.env
+Environment=TIDAL_SESSION_FILE=/var/lib/gemini-assistant/tidal-session.json
+Environment=ASSISTANT_DB=/var/lib/gemini-assistant/assistant.sqlite3
+Environment=AUDIO_RETRY_SEC=30
+Environment=TTS_CACHE_DIR=/run/gemini-assistant/tts
+# Полный текст диалога в journald: Environment=ASSISTANT_DEBUG=1
+ExecStart=/opt/gemini-assistant/venv/bin/python -u /opt/gemini-assistant/assistant.py
+Restart=always
+RestartSec=5
+UMask=0077
+PrivateTmp=yes
+TemporaryFileSystem=/tmp:size=64M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gemini-assistant
+RuntimeDirectory=gemini-assistant
+RuntimeDirectoryMode=0700
+StateDirectory=gemini-assistant
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

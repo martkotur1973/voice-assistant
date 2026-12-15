@@ -1,0 +1,25 @@
+[Unit]
+Description=Gemini Assistant local daily data snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=assistant
+Group=assistant
+WorkingDirectory=/var/lib/gemini-assistant
+Environment=HOME=/var/lib/gemini-assistant
+Environment=ASSISTANT_DATA_DIR=/var/lib/gemini-assistant
+Environment=ASSISTANT_ENV_FILE=/var/lib/gemini-assistant/.env
+Environment=ASSISTANT_DB=/var/lib/gemini-assistant/assistant.sqlite3
+Environment=TIDAL_SESSION_FILE=/var/lib/gemini-assistant/tidal-session.json
+ExecStart=/opt/gemini-assistant/tools/backup-data.sh
+Nice=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/var/lib/gemini-assistant
+
+[Install]
+WantedBy=multi-user.target

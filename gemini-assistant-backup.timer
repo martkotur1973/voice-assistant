@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Gemini Assistant data backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target
