@@ -1,5 +1,5 @@
 [Unit]
-Description=Gemini Assistant local daily data snapshot
+Description=Voice assistant for raspberry — локальный суточный снимок данных
 After=network-online.target
 Wants=network-online.target
 

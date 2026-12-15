@@ -1,7 +1,0 @@
-{
-  "compile": ["."],
-  "types": "basedpyright",
-  "tests": "unittest-dist",
-  "shellRoots": ["."],
-  "toolingSet": "2026-12-10"
-}

@@ -1,4 +1,4 @@
-# Ограничения Gemini assistant (Pi 3)
+# Voice assistant for raspberry — ограничения
 
 Актуально для **4.5.0-alpha.1**.
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Gemini Assistant V4
+Description=Voice assistant for raspberry
 After=network-online.target sound.target
 Wants=network-online.target
 StartLimitIntervalSec=300

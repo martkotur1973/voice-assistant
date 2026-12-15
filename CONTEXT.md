@@ -1,13 +1,13 @@
-# Голосовой ассистент — контекст
+# Voice assistant for raspberry — контекст
 
 Актуально на 15.12.2026, версия **4.5.0-alpha.1** (alpha, код в корне этого пакета). На типичном стенде Pi 3 может стоять более ранняя сборка; этот alpha **не выкатывался** как прод. Целевое состояние 4.5.x: `User=assistant`, `/opt` + `/var/lib`, `CAP_NET_BIND_SERVICE`, `WatchdogSec=180`. Узкий TTS-порт не слушает, пока в `.env` пуст `CHROMECAST_TTS_ALLOW_IP`.
 
 ## Что это
 
-Голосовой ассистент для Raspberry Pi 3+: Gemini и Groq, озвучка, wake word, колонки LMS, WebUI.
+Голосовой ассистент для Raspberry Pi 3+ (**Voice assistant for raspberry**): Gemini и Groq, озвучка, wake word, колонки LMS, WebUI.
 YouTube и торренты на отдельный Chromecast телевизора (Jackett, TorrServer, по желанию TMDB).
 
-Секреты только в `.env` на устройстве.
+Секреты только в `.env` на устройстве. Ключи: [docs/API-KEYS.md](docs/API-KEYS.md).
 
 ## WebUI
 
@@ -19,7 +19,7 @@ YouTube и торренты на отдельный Chromecast телевизо�
 ## Данные и хранение
 
 - Целевое состояние 4.5.0: служба `assistant` (nologin, группа `audio`), порт 80 через `CAP_NET_BIND_SERVICE`. Код `/opt/gemini-assistant`, данные `/var/lib/gemini-assistant` (каталог 700, `.env` 600).
-- На устройстве сейчас (4.4.0-fix1): код и данные ещё в деревьях `/root` (см. `INSTALL-RU.md`).
+- На устройстве сейчас (4.4.0-fix1): код и данные ещё в деревьях `/root` (см. `INSTALL.md`).
 - БД: `assistant.sqlite3`, WAL + `synchronous=NORMAL` (после 4.5.0 — `/var/lib/gemini-assistant/…`).
 - История диалога (`turns`/`summaries`): автоудаление старше **90** суток раз в сутки.
 - Суточный **локальный** снимок: `.env`, TIDAL-сессия, SQLite через `.backup` в `BACKUP_LOCAL_DIR`, кольцо `current`/`previous`. Опционально CMS открытым ключом владельца. pi4 забирает каталог по SSH (учётные данные NAS только на pi4); общий NAS на pi3 **не** монтируется.

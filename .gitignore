@@ -31,9 +31,15 @@ _to_delete/
 Thumbs.db
 .DS_Store
 
-# локальные проверки качества (SPEC tooling)
+# локальные проверки качества (SPEC tooling) — не в репозитории публикации
 .basedpyright/
-
+.ruff_cache/
+check.ps1
+check.sh
+ruff.toml
+.shellcheckrc
+pyrightconfig.json
+tooling.project.json
 
 # локальная генерация скриншотов
 docs/_shot_src/

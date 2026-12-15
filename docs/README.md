@@ -1,6 +1,7 @@
 ﻿# Документация
 
-- Установка: [`../INSTALL-RU.md`](../INSTALL-RU.md)
+- Установка: [`../INSTALL.md`](../INSTALL.md)
+- Ключи API: [`API-KEYS.md`](API-KEYS.md)
 - Контекст: [`../CONTEXT.md`](../CONTEXT.md)
 - Ограничения: [`../CONSTRAINTS.md`](../CONSTRAINTS.md)
 - Скриншоты WebUI: [`screenshots/`](screenshots/)
