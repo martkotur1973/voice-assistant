@@ -1,5 +1,7 @@
 # Voice assistant
 
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
+
 **Версия:** `4.5.0-alpha.1` (alpha)
 
 Голосовой ассистент для Raspberry Pi 3+: Gemini (основная в `auto`), Groq (резерв / STT), озвучка, wake word, музыка через Logitech Media Server, YouTube и торренты на Chromecast.
@@ -91,5 +93,13 @@ sudo bash install-update.sh --rollback
 python3 -m compileall .
 python3 -m unittest discover -s tests -v
 ```
+
+## Лицензия
+
+**[GPL-3.0](LICENSE)** (GNU General Public License v3.0).
+
+Вы можете свободно использовать, изучать, изменять и распространять это ПО на условиях GPL-3.0 (в том числе обязанность сохранять ту же лицензию для производных работ, распространяемых далее).
+
+Программное обеспечение поставляется **«как есть» (AS IS)**, без каких‑либо явных или подразумеваемых гарантий. **Авторы не несут ответственности** за ущерб, убытки или иные последствия использования — подробности в разделах 15–16 текста [LICENSE](LICENSE).
 
 Версия: **4.5.0-alpha.1**.
