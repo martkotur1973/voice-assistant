@@ -1,8 +1,6 @@
-# Voice assistant for raspberry
+# Voice assistant
 
-**Версия:** `4.5.0-alpha.1` (alpha)  
-Изменения релиза — [`CHANGELOG-4.5.0-alpha.1.md`](CHANGELOG-4.5.0-alpha.1.md), история — [`CHANGELOG.md`](CHANGELOG.md).  
-Состояние — [`CONTEXT.md`](CONTEXT.md), установка — [`INSTALL.md`](INSTALL.md), ограничения — [`CONSTRAINTS.md`](CONSTRAINTS.md).
+**Версия:** `4.5.0-alpha.1` (alpha)
 
 Голосовой ассистент для Raspberry Pi 3+: Gemini (основная в `auto`), Groq (резерв / STT), озвучка, wake word, музыка через Logitech Media Server, YouTube и торренты на Chromecast.
 
@@ -19,9 +17,9 @@
 - WebUI настроек (порт **80**): чат, режимы auto / Google / Groq, TTS, LMS, медиа, HA, промпт.
 - Порт **8081** — только последний TTS для Chromecast (`CHROMECAST_TTS_ALLOW_IP`).
 - История и воспоминания в SQLite; Edge-TTS основной, Gemini TTS и др. — по настройке.
-- LMS: три зоны (зал / кухня / кабинет); Player ID задаются в панели.
+- LMS: зоны и Player ID задаются в панели.
 - YouTube, Jackett, TorrServer на телевизор Chromecast.
-- Служба systemd: пользователь `assistant`, код `/opt/gemini-assistant`, данные `/var/lib/gemini-assistant` (целевое состояние 4.5.x).
+- Служба systemd: пользователь `assistant`, код `/opt/gemini-assistant`, данные `/var/lib/gemini-assistant`.
 
 ## Требования
 
@@ -33,35 +31,33 @@
 | LMS (опционально) | музыка по зонам |
 | Ключи Gemini / Groq в `.env` на устройстве | модели |
 
-## Установка / обновление с GitHub
+## Установка с GitHub
 
-Репозиторий: [martkotur1973/golosovoy-assistant](https://github.com/martkotur1973/golosovoy-assistant). Тег: `v4.5.0-alpha.1`.
+Репозиторий: [martkotur1973/voice-assistant](https://github.com/martkotur1973/voice-assistant). Тег: `v4.5.0-alpha.1`.
 
 ```bash
-# Клон тега на машину сборки / на Pi
 git clone --branch v4.5.0-alpha.1 --depth 1 \
-  https://github.com/martkotur1973/golosovoy-assistant.git
-cd golosovoy-assistant
+  https://github.com/martkotur1973/voice-assistant.git
+cd voice-assistant
 
-# Обновить дерево исходников на Pi (staging)
-sudo bash tools/update-home-source.sh
-
-# Установка / обновление кода в /opt (службу не перезапускает)
-sudo bash /home/pi/gemini-assistant-v4/install-update.sh
+# Установка кода в /opt и подготовка данных (службу не перезапускает)
+sudo bash install-update.sh
 
 # Юнит в /etc (без restart)
-sudo bash /home/pi/gemini-assistant-v4/install-update.sh --apply-unit
+sudo bash install-update.sh --apply-unit
 sudo systemctl restart gemini-assistant.service
 ```
 
-Альтернатива — архив релиза с GitHub:
+Альтернатива — архив релиза:
 
 ```bash
-curl -fsSL -o ga.tgz \
-  https://github.com/martkotur1973/golosovoy-assistant/archive/refs/tags/v4.5.0-alpha.1.tar.gz
-tar -xzf ga.tgz
-sudo bash golosovoy-assistant-4.5.0-alpha.1/tools/update-home-source.sh
-sudo bash /home/pi/gemini-assistant-v4/install-update.sh
+curl -fsSL -o va.tgz \
+  https://github.com/martkotur1973/voice-assistant/archive/refs/tags/v4.5.0-alpha.1.tar.gz
+tar -xzf va.tgz
+cd voice-assistant-4.5.0-alpha.1
+sudo bash install-update.sh
+sudo bash install-update.sh --apply-unit
+sudo systemctl restart gemini-assistant.service
 ```
 
 Подробности, откат и бэкапы — в [`INSTALL.md`](INSTALL.md).  
@@ -69,27 +65,25 @@ sudo bash /home/pi/gemini-assistant-v4/install-update.sh
 
 ## Конфигурация
 
-- Секреты только в `.env` на Pi (шаблон — [`.env.example`](.env.example)).
+- Секреты только в `.env` на устройстве (шаблон — [`.env.example`](.env.example)).
 - LMS: в WebUI раздел **«4. Настройка LMS»** — URL, псевдонимы, **Player ID**, комната по умолчанию.
-- В коде поставки — заглушки MAC; без своих Player ID музыка на колонки не пойдёт.
+- В коде поставки — заглушки идентификаторов плееров; без своих Player ID музыка на колонки не пойдёт.
 
 ## Документация
 
 - [INSTALL.md](INSTALL.md) — установка и эксплуатация
 - [docs/API-KEYS.md](docs/API-KEYS.md) — получение ключей Gemini и Groq
-- [CHANGELOG.md](CHANGELOG.md) · [CONSTRAINTS.md](CONSTRAINTS.md) · [CONTEXT.md](CONTEXT.md)
 
 ## После установки
 
 ```bash
 journalctl -u gemini-assistant.service -f
-sudo bash /home/pi/gemini-assistant-v4/install-update.sh --rollback
-sudo bash /home/pi/gemini-assistant-v4/install-update.sh --rollback-root
+sudo bash install-update.sh --rollback
 ```
 
 ## Alpha
 
-`4.5.0-alpha.1` — пререлиз: API и пути могут уточняться до стабильного 4.5.x. На прод-Pi ставьте осознанно; откат — `install-update.sh --rollback` / `--rollback-root`.
+`4.5.0-alpha.1` — пререлиз: API и пути могут уточняться до стабильного 4.5.x.
 
 ## Локальные проверки
 

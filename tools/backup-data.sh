@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ежедневный локальный снимок данных ассистента (опционально CMS). Без mount NAS на pi3.
+# Ежедневный локальный снимок данных ассистента (опционально CMS).
 set -Eeuo pipefail
 
 DATA_DIR="${ASSISTANT_DATA_DIR:-/var/lib/gemini-assistant}"

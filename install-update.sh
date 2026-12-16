@@ -1,22 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Install validated V4 source from /home/pi into /opt/gemini-assistant.
-# Copies legacy data from /root/gemini-assistant without overwriting secrets.
+# Primary install / update: copy this tree into /opt/gemini-assistant.
 # Does not restart the production service and does not replace the unit
 # unless --apply-unit is passed (still no restart).
 #   sudo bash install-update.sh
 #   sudo bash install-update.sh --rollback
 #   sudo bash install-update.sh --apply-unit
-#   sudo bash install-update.sh --rollback-root
-#   sudo bash install-update.sh --refresh-data
 
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-EXPECTED_SOURCE="/home/pi/gemini-assistant-v4"
 DEST_DIR="/opt/gemini-assistant"
 DATA_DIR="/var/lib/gemini-assistant"
-LEGACY_DATA="/root/gemini-assistant"
-BACKUP_DIR="/home/pi/backups"
+BACKUP_DIR="/var/backups/gemini-assistant"
 VENV_DIR="${DEST_DIR}/venv"
 VERSION="$(cat "${SOURCE_DIR}/VERSION")"
 
@@ -39,59 +34,6 @@ ensure_user() {
   install -d -m 700 -o assistant -g assistant "${DATA_DIR}"
 }
 
-rewrite_env_paths() {
-  local file="$1"
-  python3 - "${file}" <<'PY'
-import sys
-from pathlib import Path
-path = Path(sys.argv[1])
-keys = {
-    "ASSISTANT_DB",
-    "TIDAL_SESSION_FILE",
-    "BACKUP_LOCAL_DIR",
-    "PIPER_DIR",
-    "ASSISTANT_ENV_FILE",
-    "ASSISTANT_DATA_DIR",
-    "ASSISTANT_CODE_DIR",
-    "VOSK_MODEL_DIR",
-}
-text = path.read_text(encoding="utf-8")
-out = []
-for line in text.splitlines(keepends=True):
-    body = line.split("#", 1)[0]
-    if "=" in body:
-        key = body.split("=", 1)[0].strip()
-        if key in keys:
-            line = line.replace("/root/gemini-assistant-v4", "/opt/gemini-assistant")
-            line = line.replace("/root/gemini-assistant", "/var/lib/gemini-assistant")
-    out.append(line)
-path.write_text("".join(out), encoding="utf-8")
-PY
-  chmod 600 "${file}"
-}
-
-sqlite_backup_copy() {
-  local src="$1" dest="$2"
-  python3 - "${src}" "${dest}" <<'PY'
-import sqlite3
-import sys
-from pathlib import Path
-src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-dst.parent.mkdir(parents=True, exist_ok=True)
-s = sqlite3.connect(src, timeout=30)
-try:
-    d = sqlite3.connect(dst)
-    try:
-        s.backup(d)
-        d.commit()
-    finally:
-        d.close()
-finally:
-    s.close()
-PY
-  chmod 600 "${dest}"
-}
-
 secure_data_tree() {
   [[ -d "${DATA_DIR}" ]] || return 0
   chown -R assistant:assistant "${DATA_DIR}"
@@ -107,80 +49,9 @@ secure_data_tree() {
   fi
 }
 
-copy_sqlite_if_absent() {
-  local src="${LEGACY_DATA}/assistant.sqlite3"
-  local dest="${DATA_DIR}/assistant.sqlite3"
-  [[ -f "${src}" ]] || return 0
-  if [[ -e "${dest}" ]]; then
-    warn "БД ${dest} уже есть — не затираю. Пока в /etc ещё User=root, снимок можно обновить: --refresh-data"
-    return 0
-  fi
-  log "Копирую SQLite через .backup (файла назначения ещё нет)"
-  sqlite_backup_copy "${src}" "${dest}"
-}
-
-refresh_sqlite() {
-  local unit=/etc/systemd/system/gemini-assistant.service
-  local src="${LEGACY_DATA}/assistant.sqlite3"
-  local dest="${DATA_DIR}/assistant.sqlite3"
-  if [[ -f "${unit}" ]] && grep -q '^User=assistant$' "${unit}"; then
-    die "в /etc уже User=assistant — снимок из ${LEGACY_DATA} не затирает БД в ${DATA_DIR}"
-  fi
-  if [[ ! -f "${src}" ]]; then
-    warn "старой БД нет — обновлять нечего"
-    return 0
-  fi
-  rm -f "${dest}" "${dest}-wal" "${dest}-shm"
-  log "Обновляю SQLite снимком .backup (установленный unit ещё не User=assistant)"
-  sqlite_backup_copy "${src}" "${dest}"
-}
-
-migrate_data() {
-  local refresh="${1:-0}"
-  local f base
+prepare_data_dir() {
   install -d -m 700 -o assistant -g assistant "${DATA_DIR}"
-  if [[ ! -d "${LEGACY_DATA}" ]]; then
-    log "Старого каталога ${LEGACY_DATA} нет — перенос данных пропущен"
-    secure_data_tree
-    return 0
-  fi
-  if [[ -f "${LEGACY_DATA}/.env" && ! -e "${DATA_DIR}/.env" ]]; then
-    cp -a "${LEGACY_DATA}/.env" "${DATA_DIR}/.env"
-    rewrite_env_paths "${DATA_DIR}/.env"
-    log "Скопирован .env; ключи путей /root переписаны, секреты не печатались"
-  elif [[ -f "${LEGACY_DATA}/.env" ]]; then
-    warn ".env в ${DATA_DIR} уже есть — не затираю"
-  fi
-  if [[ -f "${LEGACY_DATA}/tidal-session.json" && ! -e "${DATA_DIR}/tidal-session.json" ]]; then
-    cp -a "${LEGACY_DATA}/tidal-session.json" "${DATA_DIR}/tidal-session.json"
-    chmod 600 "${DATA_DIR}/tidal-session.json"
-    log "Скопирована TIDAL-сессия"
-  elif [[ -f "${LEGACY_DATA}/tidal-session.json" ]]; then
-    warn "tidal-session.json уже есть — не затираю"
-  fi
-  if [[ -d "${LEGACY_DATA}/piper" && ! -e "${DATA_DIR}/piper" ]]; then
-    cp -a "${LEGACY_DATA}/piper" "${DATA_DIR}/piper"
-    log "Скопирован каталог piper"
-  fi
-  if [[ -d "${LEGACY_DATA}/vosk-model-small-ru" && ! -e "${DATA_DIR}/vosk-model-small-ru" ]]; then
-    cp -a "${LEGACY_DATA}/vosk-model-small-ru" "${DATA_DIR}/vosk-model-small-ru"
-    log "Скопирована модель Vosk"
-  fi
-  shopt -s nullglob
-  for f in "${LEGACY_DATA}"/*.onnx "${LEGACY_DATA}"/*.onnx.json; do
-    base="$(basename "${f}")"
-    if [[ ! -e "${DATA_DIR}/${base}" ]]; then
-      cp -a "${f}" "${DATA_DIR}/${base}"
-    fi
-  done
-  shopt -u nullglob
-  if [[ "${refresh}" == "1" ]]; then
-    refresh_sqlite
-  else
-    copy_sqlite_if_absent
-  fi
   secure_data_tree
-  log "Старый каталог ${LEGACY_DATA} не удалён — он нужен для отката на User=root"
 }
 
 apply_unit() {
@@ -193,7 +64,7 @@ apply_unit() {
     dst="/etc/systemd/system/${unit}"
     [[ -f "${src}" ]] || die "нет ${src}"
     if [[ -f "${dst}" ]]; then
-      bak="${BACKUP_DIR}/${unit}.before-2b-${stamp}"
+      bak="${BACKUP_DIR}/${unit}.before-${stamp}"
       cp -a "${dst}" "${bak}"
       chmod 600 "${bak}"
     fi
@@ -204,7 +75,7 @@ apply_unit() {
     if ! systemd-analyze verify "${SOURCE_DIR}/gemini-assistant.service"; then
       warn "systemd-analyze verify не прошёл — возвращаю unit-файлы этого шага"
       for unit in gemini-assistant.service gemini-assistant-backup.service gemini-assistant-backup.timer; do
-        bak="${BACKUP_DIR}/${unit}.before-2b-${stamp}"
+        bak="${BACKUP_DIR}/${unit}.before-${stamp}"
         dst="/etc/systemd/system/${unit}"
         if [[ -f "${bak}" ]]; then
           cp -a "${bak}" "${dst}"
@@ -218,49 +89,17 @@ apply_unit() {
   else
     warn "systemd-analyze нет — verify пропущен, unit оставлен"
   fi
-  ls -1t "${BACKUP_DIR}"/gemini-assistant.service.before-2b-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
-  ls -1t "${BACKUP_DIR}"/gemini-assistant-backup.service.before-2b-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
-  ls -1t "${BACKUP_DIR}"/gemini-assistant-backup.timer.before-2b-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
+  ls -1t "${BACKUP_DIR}"/gemini-assistant.service.before-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-backup.service.before-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-backup.timer.before-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
   log "Unit записан в /etc/systemd. Служба не перезапускалась."
   log "Дальше вручную: systemctl restart gemini-assistant.service"
-  log "Откат unit на User=root: sudo bash ${SOURCE_DIR}/install-update.sh --rollback-root"
 }
 
-rollback_root() {
-  local f picked=""
-  [[ -d "${BACKUP_DIR}" ]] || die "нет каталога ${BACKUP_DIR}"
-  for f in $(ls -1t "${BACKUP_DIR}"/gemini-assistant.service.before-2b-* 2>/dev/null || true); do
-    if grep -q '^User=root$' "${f}"; then
-      picked="${f}"
-      break
-    fi
-  done
-  [[ -n "${picked}" ]] || die "нет снимка unit с User=root в ${BACKUP_DIR}. Возьмите unit из архива 4.4.0-fix1."
-  install -m 644 "${picked}" /etc/systemd/system/gemini-assistant.service
-  log "Восстановлен ${picked}"
-  picked=""
-  for f in $(ls -1t "${BACKUP_DIR}"/gemini-assistant-backup.service.before-2b-* 2>/dev/null || true); do
-    if grep -q '^User=root$' "${f}"; then
-      picked="${f}"
-      break
-    fi
-  done
-  if [[ -n "${picked}" ]]; then
-    install -m 644 "${picked}" /etc/systemd/system/gemini-assistant-backup.service
-    log "Восстановлен ${picked}"
-  else
-    warn "снимка backup-service с User=root нет — файл в /etc не менялся"
-  fi
-  systemctl daemon-reload
-  log "Unit возвращён на User=root и прежние пути из снимка. Служба не перезапускалась."
-  log "Дальше вручную: systemctl restart gemini-assistant.service"
-  log "Каталоги ${LEGACY_DATA} и ${DATA_DIR} не удалялись. Записи после переключения живут только в ${DATA_DIR}."
-}
-
-[[ "${EUID}" -eq 0 ]] || die "Запустите через sudo: sudo ${EXPECTED_SOURCE}/install-update.sh"
+[[ "${EUID}" -eq 0 ]] || die "Запустите через sudo: sudo bash ${SOURCE_DIR}/install-update.sh"
 
 if [[ "${1:-}" == "--rollback" ]]; then
-  last="$(ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-before-*.tar.gz 2>/dev/null | head -1 || true)"
+  last="$(ls -1t "${BACKUP_DIR}"/gemini-assistant-before-*.tar.gz "${BACKUP_DIR}"/gemini-assistant-v4-before-*.tar.gz 2>/dev/null | head -1 || true)"
   [[ -n "${last}" ]] || die "резервных копий в ${BACKUP_DIR} нет"
   log "Откат кода из ${last} (служба systemd не трогается)"
   tmp="$(mktemp -d)"
@@ -270,7 +109,7 @@ if [[ "${1:-}" == "--rollback" ]]; then
     --exclude='*.sqlite3-*' --exclude='*tidal-session*' \
     --exclude='__pycache__/' --exclude='*.pyc' --exclude='.pytest_cache/' \
     "${tmp}/" "${DEST_DIR}/"
-  venv_bak="$(ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-venv-before-*.tar.gz 2>/dev/null | head -1 || true)"
+  venv_bak="$(ls -1t "${BACKUP_DIR}"/gemini-assistant-venv-before-*.tar.gz "${BACKUP_DIR}"/gemini-assistant-v4-venv-before-*.tar.gz 2>/dev/null | head -1 || true)"
   if [[ -n "${venv_bak}" ]]; then
     log "Восстанавливаю venv из ${venv_bak}"
     rm -rf "${VENV_DIR}"
@@ -283,19 +122,8 @@ if [[ "${1:-}" == "--rollback" ]]; then
   exit 0
 fi
 
-if [[ "${1:-}" == "--rollback-root" ]]; then
-  rollback_root
-  exit 0
-fi
-
 if [[ "${1:-}" == "--apply-unit" ]]; then
   apply_unit
-  exit 0
-fi
-
-if [[ "${1:-}" == "--refresh-data" ]]; then
-  ensure_user
-  migrate_data 1
   exit 0
 fi
 
@@ -303,7 +131,6 @@ if [[ -n "${1:-}" ]]; then
   die "неизвестный аргумент: ${1}"
 fi
 
-[[ "${SOURCE_DIR}" == "${EXPECTED_SOURCE}" ]] || die "Исходники должны находиться в ${EXPECTED_SOURCE}; сейчас: ${SOURCE_DIR}"
 [[ -f "${SOURCE_DIR}/assistant.py" && -f "${SOURCE_DIR}/storage.py" && -f "${SOURCE_DIR}/music_lms.py" && -f "${SOURCE_DIR}/response_protocol.py" && -f "${SOURCE_DIR}/webui.py" ]] || die "Не найдены обязательные исходники"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -318,18 +145,21 @@ apt-get install -y --no-install-recommends rhvoice rhvoice-russian \
 
 mkdir -p "${DEST_DIR}" "${BACKUP_DIR}"
 ensure_user
-migrate_data 0
+prepare_data_dir
 
 if [[ -d "${DEST_DIR}" ]] && find "${DEST_DIR}" -mindepth 1 -maxdepth 1 ! -name venv -print -quit | grep -q .; then
   stamp="$(date +%Y%m%d-%H%M%S)"
-  backup="${BACKUP_DIR}/gemini-assistant-v4-before-${VERSION}-${stamp}.tar.gz"
-  log "Создаю резервную копию текущего V4: ${backup}"
+  backup="${BACKUP_DIR}/gemini-assistant-before-${VERSION}-${stamp}.tar.gz"
+  log "Создаю резервную копию текущего кода: ${backup}"
   tar -czf "${backup}" -C "${DEST_DIR}" \
     --exclude='./venv' --exclude='./.env' --exclude='*.sqlite3' \
     --exclude='*.sqlite3-*' --exclude='*tidal-session*' \
     --exclude='__pycache__' --exclude='*.pyc' --exclude='.pytest_cache' .
   sha256sum "${backup}" > "${backup}.sha256"
   # хранить не больше 10 копий кода
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-before-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-before-*.tar.gz.sha256 2>/dev/null | tail -n +11 | xargs -r rm -f
+  # совместимость со старыми именами архивов в том же каталоге
   ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-before-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
   ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-before-*.tar.gz.sha256 2>/dev/null | tail -n +11 | xargs -r rm -f
 fi
@@ -341,10 +171,12 @@ fi
 
 if [[ -d "${VENV_DIR}" ]] && [[ -x "${VENV_DIR}/bin/python" ]]; then
   vstamp="$(date +%Y%m%d-%H%M%S)"
-  vbackup="${BACKUP_DIR}/gemini-assistant-v4-venv-before-${VERSION}-${vstamp}.tar.gz"
+  vbackup="${BACKUP_DIR}/gemini-assistant-venv-before-${VERSION}-${vstamp}.tar.gz"
   log "Резервная копия venv: ${vbackup}"
   tar -czf "${vbackup}" -C "${VENV_DIR}" .
   sha256sum "${vbackup}" > "${vbackup}.sha256"
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-venv-before-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
+  ls -1t "${BACKUP_DIR}"/gemini-assistant-venv-before-*.tar.gz.sha256 2>/dev/null | tail -n +6 | xargs -r rm -f
   ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-venv-before-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
   ls -1t "${BACKUP_DIR}"/gemini-assistant-v4-venv-before-*.tar.gz.sha256 2>/dev/null | tail -n +6 | xargs -r rm -f
 fi
@@ -389,7 +221,7 @@ log "Проверяю синтаксис и офлайн-тесты до уст�
 )
 
 log "Проверяю import приложения в изолированном режиме"
-ASSISTANT_DB="/tmp/gemini-assistant-v4-install-check.sqlite3" \
+ASSISTANT_DB="/tmp/gemini-assistant-install-check.sqlite3" \
 ASSISTANT_ENV_FILE="/nonexistent/gemini-assistant.env" \
 PYTHONPATH="${SOURCE_DIR}" \
   "${VENV_DIR}/bin/python" -c "import assistant; print('assistant import: OK; mode:', assistant.get_model_mode())"
@@ -412,9 +244,8 @@ if [[ -f "${SOURCE_DIR}/gemini-assistant.service" ]]; then
 fi
 
 log "Установка ${VERSION} завершена. Служба не перезапускалась, unit в /etc не подменялся."
-log "Код: ${DEST_DIR}. Данные: ${DATA_DIR}. Старый ${LEGACY_DATA} не удалён."
-log "Переключить unit: sudo bash ${EXPECTED_SOURCE}/install-update.sh --apply-unit"
+log "Код: ${DEST_DIR}. Данные: ${DATA_DIR}."
+log "Применить unit: sudo bash ${SOURCE_DIR}/install-update.sh --apply-unit"
 log "Затем вручную: systemctl restart gemini-assistant.service"
-log "Откат кода: sudo bash ${EXPECTED_SOURCE}/install-update.sh --rollback"
-log "Откат unit на User=root: sudo bash ${EXPECTED_SOURCE}/install-update.sh --rollback-root"
-log "Исходники: ${EXPECTED_SOURCE}"
+log "Откат кода: sudo bash ${SOURCE_DIR}/install-update.sh --rollback"
+log "Исходники: ${SOURCE_DIR}"

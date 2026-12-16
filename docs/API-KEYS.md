@@ -1,6 +1,6 @@
 # Получение API-ключей Gemini и Groq
 
-Ключи нужны для файла `.env` на Raspberry Pi (целевой путь после 4.5.x: `/var/lib/gemini-assistant/.env`).  
+Ключи нужны для файла `.env` на устройстве: `/var/lib/gemini-assistant/.env`.  
 В репозиторий кладётся только [`.env.example`](../.env.example) без секретов.
 
 ## 1. Google Gemini
@@ -21,7 +21,7 @@ GEMINI_TTS_MODEL=gemini-2.5-flash-preview-tts
 GEMINI_TTS_VOICE=Kore
 ```
 
-С российских IP Gemini часто недоступен — Pi/маршрут исходящего трафика должны позволять доступ к API, либо используйте доступный вам канал до Google.
+С российских IP Gemini часто недоступен — хост или маршрут исходящего трафика должны позволять доступ к API, либо используйте доступный вам канал до Google.
 
 ## 2. Groq
 
@@ -40,12 +40,10 @@ Groq используется как резервная текстовая мо�
 ## 3. Права и перезапуск
 
 ```bash
-sudo chown assistant:assistant /var/lib/gemini-assistant/.env   # после перехода на User=assistant
+sudo chown assistant:assistant /var/lib/gemini-assistant/.env
 sudo chmod 600 /var/lib/gemini-assistant/.env
 sudo systemctl restart gemini-assistant.service
 ```
-
-На стенде, который ещё на `User=root` и дереве `/root/gemini-assistant`, правьте `.env` там и перезапускайте ту же службу.
 
 ## 4. Проверка без микрофона
 
