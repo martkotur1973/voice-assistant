@@ -454,6 +454,7 @@ class PersonaAndAttemptsTests(unittest.TestCase):
         self.assertTrue(assistant.system_prompt('groq').startswith('Ты строгий дворецкий.'))
         storage.set_setting('persona_groq', 'Ты пират.')
         self.assertTrue(assistant.system_prompt('groq').startswith('Ты пират.'))
+        self.assertTrue(assistant.persona('Groq').startswith('Ты пират.'))
         self.assertIn('Формат ответа', assistant.system_prompt('groq'))   # протокол всегда на месте
 
     def test_attempts_setting_drives_edge(self):

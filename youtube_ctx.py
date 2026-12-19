@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+from typing import Any, cast
 from urllib.parse import quote_plus
 
 import storage
@@ -21,6 +22,34 @@ _RSS_CACHE_SEC = float(os.getenv('YT_RSS_CACHE_SEC', str(30 * 60)))
 _NO_CTX = 'Не помню, какое видео на ютубе включено. Скажите, что включить.'
 _NO_CHANNEL = 'Не понял, чей это канал.'
 _NO_DATE = 'Не могу определить, какое видео следующее по дате.'
+_RSS_ENTRY_RE = re.compile(r'<entry\b[^>]*>(.*?)</entry>', re.S | re.I)
+_RSS_VID_RE = re.compile(r'<yt:videoId>\s*([^<]+?)\s*</yt:videoId>', re.I)
+_RSS_PUB_RE = re.compile(r'<published>\s*([^<]+?)\s*</published>', re.I)
+
+
+def _rss_dates_from_atom(data: bytes) -> dict[str, int]:
+    """Даты роликов из Atom RSS YouTube без xml.etree (внешние сущности не разбираются)."""
+    text = data.decode('utf-8', errors='replace')
+    upper = text.upper()
+    if '<!DOCTYPE' in upper or '<!ENTITY' in upper:
+        return {}
+    from datetime import datetime
+    out: dict[str, int] = {}
+    for block in _RSS_ENTRY_RE.findall(text):
+        vid_m = _RSS_VID_RE.search(block)
+        pub_m = _RSS_PUB_RE.search(block)
+        if not vid_m or not pub_m:
+            continue
+        vid = vid_m.group(1).strip()
+        published = pub_m.group(1).strip()
+        if not vid or not published:
+            continue
+        try:
+            ts = datetime.fromisoformat(published.replace('Z', '+00:00')).timestamp()
+            out[vid] = int(ts)
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def _int(value, default=None):
@@ -177,7 +206,7 @@ def search_channels(query: str, limit: int = 5) -> list[dict]:
     url = 'https://www.youtube.com/results?search_query=' + quote_plus(query) + '&sp=EgIQAg%253D%253D'
 
     def _run():
-        opts = {
+        opts: dict[str, object] = {
             'quiet': True, 'no_warnings': True, 'extract_flat': True,
             'skip_download': True, 'socket_timeout': 10, 'playlistend': limit,
             'cachedir': False,
@@ -186,7 +215,7 @@ def search_channels(query: str, limit: int = 5) -> list[dict]:
         if yt_subproc.subprocess_enabled():
             return yt_subproc.ytdlp_extract(url, opts, timeout=15.0)
         import yt_dlp
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with yt_dlp.YoutubeDL(cast(Any, opts)) as ydl:
             info = ydl.extract_info(url, download=False) or {}
         return [e for e in (info.get('entries') or []) if isinstance(e, dict)]
 
@@ -226,26 +255,15 @@ def _rss_dates(channel_id: str) -> dict[str, int]:
         if yt_subproc.subprocess_enabled():
             out = yt_subproc.rss_dates(cid, timeout=8.0)
         else:
-            from urllib.request import Request, urlopen
-            import xml.etree.ElementTree as ET
+            from urllib.request import HTTPSHandler, Request, build_opener
             url = f'https://www.youtube.com/feeds/videos.xml?channel_id={quote_plus(cid)}'
+            if not url.startswith('https://www.youtube.com/'):
+                return {}
             req = Request(url, headers={'User-Agent': 'gemini-pi3/4.4'})
-            with urlopen(req, timeout=8) as resp:
+            opener = build_opener(HTTPSHandler)
+            with opener.open(req, timeout=8) as resp:
                 data = resp.read(200_000)
-            root = ET.fromstring(data)
-            ns = {'atom': 'http://www.w3.org/2005/Atom', 'yt': 'http://www.youtube.com/xml/schemas/2015'}
-            out = {}
-            from datetime import datetime
-            for entry in root.findall('atom:entry', ns):
-                vid = entry.findtext('yt:videoId', default='', namespaces=ns) or ''
-                published = entry.findtext('atom:published', default='', namespaces=ns) or ''
-                if not vid or not published:
-                    continue
-                try:
-                    ts = datetime.fromisoformat(published.replace('Z', '+00:00')).timestamp()
-                    out[vid] = int(ts)
-                except (TypeError, ValueError):
-                    continue
+            out = _rss_dates_from_atom(data)
     except Exception as exc:
         print(f'[YT] rss: {type(exc).__name__}')
         return {}
@@ -334,7 +352,7 @@ def channel_videos(channel_id: str, limit: int | None = None) -> list[dict]:
 
     def _run():
         url = f'https://www.youtube.com/channel/{cid}/videos'
-        opts = {
+        opts: dict[str, object] = {
             'quiet': True, 'no_warnings': True, 'extract_flat': True,
             'skip_download': True, 'socket_timeout': 10, 'playlistend': size,
             'extractor_args': {'youtubetab': {'approximate_date': ['']}},
@@ -344,7 +362,7 @@ def channel_videos(channel_id: str, limit: int | None = None) -> list[dict]:
         if yt_subproc.subprocess_enabled():
             return yt_subproc.ytdlp_extract(url, opts, timeout=15.0)
         import yt_dlp
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with yt_dlp.YoutubeDL(cast(Any, opts)) as ydl:
             info = ydl.extract_info(url, download=False) or {}
         return [e for e in (info.get('entries') or []) if isinstance(e, dict)]
 
@@ -462,7 +480,8 @@ def neighbor_video(direction: str, device: str | None = None) -> tuple[dict | No
     ctx, err = resolve_current(device)
     if err:
         return None, err
-    assert ctx is not None
+    if ctx is None:
+        return None, _NO_CTX
     videos = channel_videos(ctx['channel_id'])
     if not videos:
         return None, 'Не нашёл ролик'
