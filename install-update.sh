@@ -54,6 +54,37 @@ prepare_data_dir() {
   secure_data_tree
 }
 
+# Дописать отсутствующие ключи RAG в существующий .env. Уже заданные строки не трогать.
+# Файла нет — не создавать (его делает установка/владелец).
+ensure_rag_env_keys() {
+  local file="${DATA_DIR}/.env"
+  [[ -f "${file}" ]] || return 0
+  python3 - "${file}" <<'PY'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+present = set()
+for line in text.splitlines():
+    body = line.split("#", 1)[0]
+    if "=" in body:
+        present.add(body.split("=", 1)[0].strip())
+need = [
+    ("RAG_ENABLED", "0"),
+    ("RAG_MCP_URL", ""),
+    ("RAG_TOKEN", ""),
+]
+add = [f"{k}={v}" for k, v in need if k not in present]
+if not add:
+    raise SystemExit(0)
+suffix = ("\n" if text and not text.endswith("\n") else "") + "\n".join(add) + "\n"
+path.write_text(text + suffix, encoding="utf-8")
+print("rag_keys_appended", len(add))
+PY
+  chmod 600 "${file}"
+  log "Проверены ключи RAG в .env (отсутствующие дописаны с RAG_ENABLED=0)"
+}
+
 apply_unit() {
   local stamp unit src dst bak
   ensure_user
@@ -146,6 +177,7 @@ apt-get install -y --no-install-recommends rhvoice rhvoice-russian \
 mkdir -p "${DEST_DIR}" "${BACKUP_DIR}"
 ensure_user
 prepare_data_dir
+ensure_rag_env_keys
 
 if [[ -d "${DEST_DIR}" ]] && find "${DEST_DIR}" -mindepth 1 -maxdepth 1 ! -name venv -print -quit | grep -q .; then
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -209,6 +241,7 @@ log "Проверяю синтаксис и офлайн-тесты до уст�
 "${VENV_DIR}/bin/python" -m py_compile \
   "${SOURCE_DIR}/assistant.py" "${SOURCE_DIR}/music_lms.py" "${SOURCE_DIR}/storage.py" \
   "${SOURCE_DIR}/response_protocol.py" "${SOURCE_DIR}/webui.py" "${SOURCE_DIR}/voice_commands.py" \
+  "${SOURCE_DIR}/rag_client.py" \
   "${SOURCE_DIR}/cast_out.py" "${SOURCE_DIR}/cast_media.py" "${SOURCE_DIR}/jackett.py" \
   "${SOURCE_DIR}/torrserver.py" "${SOURCE_DIR}/media_voice.py" "${SOURCE_DIR}/tmdb.py" \
   "${SOURCE_DIR}/youtube_ctx.py" "${SOURCE_DIR}/yt_subproc.py" "${SOURCE_DIR}/yt_worker_main.py" \

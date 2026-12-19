@@ -8,7 +8,37 @@ ALLOWED_ACTIONS = {
     'next_track', 'set_music_volume', 'music_status', 'transfer_music',
     'youtube_play', 'torrent_add', 'torrent_list', 'torrent_remove',
     'torrent_play', 'tv_control',
+    'rag_search',
 }
+
+
+def parse_rag_say(text: str) -> str | None:
+    """Строгий разбор второго прохода RAG. None — фраза недоступности.
+
+    Не использовать extract_model_json: та функция принимает обычный текст как say.
+    """
+    raw = (text or '').strip()
+    raw = re.sub(r'^```(?:json)?\s*|\s*```$', '', raw, flags=re.I).strip()
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    say = data.get('say')
+    if not isinstance(say, str):
+        return None
+    say = say.strip()
+    action = data.get('action', None)
+    if action is not None:
+        if not say:
+            return None
+        return say
+    if not say:
+        return None
+    return say
 
 
 def extract_model_json(text: str) -> dict:

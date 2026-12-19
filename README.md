@@ -2,7 +2,7 @@
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
 
-**Версия:** `4.5.0-alpha.1` (alpha)
+**Версия:** `4.6.1-alpha.1` (alpha)
 
 Голосовой ассистент для Raspberry Pi 3+: Gemini (основная в `auto`), Groq (резерв / STT), озвучка, wake word, музыка через Logitech Media Server, YouTube и торренты на Chromecast.
 
@@ -16,7 +16,8 @@
 
 ## Возможности
 
-- WebUI настроек (порт **80**): чат, режимы auto / Google / Groq, TTS, LMS, медиа, HA, промпт.
+- WebUI настроек (порт **80**): чат, режимы auto / Google / Groq, TTS, LMS, медиа, HA, промпт, RAG.
+- Поиск документов RAG (клиент MCP): по умолчанию выключен (`RAG_ENABLED=0`).
 - Порт **8081** — только последний TTS для Chromecast (`CHROMECAST_TTS_ALLOW_IP`).
 - История и воспоминания в SQLite; Edge-TTS основной, Gemini TTS и др. — по настройке.
 - LMS: зоны и Player ID задаются в панели.
@@ -35,10 +36,10 @@
 
 ## Установка с GitHub
 
-Репозиторий: [martkotur1973/voice-assistant](https://github.com/martkotur1973/voice-assistant). Тег: `v4.5.0-alpha.1`.
+Репозиторий: [martkotur1973/voice-assistant](https://github.com/martkotur1973/voice-assistant). Тег: `v4.6.1-alpha.1`.
 
 ```bash
-git clone --branch v4.5.0-alpha.1 --depth 1 \
+git clone --branch v4.6.1-alpha.1 --depth 1 \
   https://github.com/martkotur1973/voice-assistant.git
 cd voice-assistant
 
@@ -54,9 +55,9 @@ sudo systemctl restart gemini-assistant.service
 
 ```bash
 curl -fsSL -o va.tgz \
-  https://github.com/martkotur1973/voice-assistant/archive/refs/tags/v4.5.0-alpha.1.tar.gz
+  https://github.com/martkotur1973/voice-assistant/archive/refs/tags/v4.6.1-alpha.1.tar.gz
 tar -xzf va.tgz
-cd voice-assistant-4.5.0-alpha.1
+cd voice-assistant-4.6.1-alpha.1
 sudo bash install-update.sh
 sudo bash install-update.sh --apply-unit
 sudo systemctl restart gemini-assistant.service
@@ -85,7 +86,7 @@ sudo bash install-update.sh --rollback
 
 ## Alpha
 
-`4.5.0-alpha.1` — пререлиз: API и пути могут уточняться до стабильного 4.5.x.
+`4.6.1-alpha.1` — пререлиз: API и пути могут уточняться до стабильного 4.6.x.
 
 ## Локальные проверки
 
@@ -102,4 +103,4 @@ python3 -m unittest discover -s tests -v
 
 Программное обеспечение поставляется **«как есть» (AS IS)**, без каких‑либо явных или подразумеваемых гарантий. **Авторы не несут ответственности** за ущерб, убытки или иные последствия использования — подробности в разделах 15–16 текста [LICENSE](LICENSE).
 
-Версия: **4.5.0-alpha.1**.
+Версия: **4.6.1-alpha.1**.

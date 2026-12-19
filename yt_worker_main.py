@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
-import xml.etree.ElementTree as ET
+from typing import Any, cast
 from urllib.parse import quote_plus
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener
+
+_RSS_ENTRY_RE = re.compile(r'<entry\b[^>]*>(.*?)</entry>', re.S | re.I)
+_RSS_VID_RE = re.compile(r'<yt:videoId>\s*([^<]+?)\s*</yt:videoId>', re.I)
+_RSS_PUB_RE = re.compile(r'<published>\s*([^<]+?)\s*</published>', re.I)
 
 
 def _nice():
@@ -20,7 +25,7 @@ def _ytdlp(url: str, opts: dict) -> dict:
     import yt_dlp
     opts = dict(opts)
     opts.setdefault('cachedir', False)
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with yt_dlp.YoutubeDL(cast(Any, opts)) as ydl:
         info = ydl.extract_info(url, download=False) or {}
     if isinstance(info, dict) and info.get('entries') is not None:
         entries = [e for e in (info.get('entries') or []) if isinstance(e, dict)]
@@ -33,16 +38,25 @@ def _rss(channel_id: str, timeout: float) -> dict[str, int]:
     if not cid:
         return {}
     url = f'https://www.youtube.com/feeds/videos.xml?channel_id={quote_plus(cid)}'
+    if not url.startswith('https://www.youtube.com/'):
+        return {}
     req = Request(url, headers={'User-Agent': 'gemini-pi3/4.4'})
-    with urlopen(req, timeout=timeout) as resp:
+    opener = build_opener(HTTPSHandler)
+    with opener.open(req, timeout=timeout) as resp:
         data = resp.read(200_000)
-    root = ET.fromstring(data)
-    ns = {'atom': 'http://www.w3.org/2005/Atom', 'yt': 'http://www.youtube.com/xml/schemas/2015'}
-    out: dict[str, int] = {}
+    text = data.decode('utf-8', errors='replace')
+    upper = text.upper()
+    if '<!DOCTYPE' in upper or '<!ENTITY' in upper:
+        return {}
     from datetime import datetime
-    for entry in root.findall('atom:entry', ns):
-        vid = entry.findtext('yt:videoId', default='', namespaces=ns) or ''
-        published = entry.findtext('atom:published', default='', namespaces=ns) or ''
+    out: dict[str, int] = {}
+    for block in _RSS_ENTRY_RE.findall(text):
+        vid_m = _RSS_VID_RE.search(block)
+        pub_m = _RSS_PUB_RE.search(block)
+        if not vid_m or not pub_m:
+            continue
+        vid = vid_m.group(1).strip()
+        published = pub_m.group(1).strip()
         if not vid or not published:
             continue
         try:

@@ -55,6 +55,13 @@ SECRET_ENV = {
     'jk_api_key': 'JK_API_KEY',
     'ts_pass': 'TS_PASS',
     'tmdb_key': 'TMDB_KEY',
+    'rag_token': 'RAG_TOKEN',
+}
+
+# Несекретные ключи RAG тоже в .env (не в SQLite).
+RAG_ENV = {
+    'rag_enabled': 'RAG_ENABLED',
+    'rag_mcp_url': 'RAG_MCP_URL',
 }
 
 
@@ -346,6 +353,9 @@ DEFAULT_SETTINGS = {
     'jk_results_max': '5',
     'tmdb_key': '',
     'tmdb_lang': 'ru-RU',
+    'rag_enabled': '0',
+    'rag_mcp_url': '',
+    'rag_token': '',
 }
 
 
@@ -994,6 +1004,38 @@ PAGE_HTML = r'''<!DOCTYPE html>
         <button type="button" class="secondary" id="defaultPersona">По умолчанию</button>
       </div>
       <div id="personaStatus" class="status"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>9. RAG (документы pi4)</summary>
+    <div class="panel">
+      <div class="field">
+        <label for="rag_enabled">Поиск документов</label>
+        <select id="rag_enabled">
+          <option value="0">Выключен</option>
+          <option value="1">Включён</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="rag_mcp_url">Адрес MCP</label>
+        <input id="rag_mcp_url" type="text" maxlength="300" inputmode="url"
+          autocapitalize="off" autocorrect="off" spellcheck="false"
+          placeholder="http://&lt;LAN-адрес-pi4&gt;:8765/mcp">
+      </div>
+      <div class="field">
+        <label for="rag_token">Токен</label>
+        <input id="rag_token" type="password" autocomplete="off" placeholder="токен (хранится локально)">
+      </div>
+      <label class="check" for="rag_token_clear"><input type="checkbox" id="rag_token_clear"> Удалить ключ</label>
+      <div class="hint">Служба на pi4, порт 8765, путь /mcp.
+        Включать после приёмки RAG; пока выключено — ассистент документы не ищет.
+        «Проверить» смотрит уже сохранённые адрес и токен, несохранённый ввод не используется.</div>
+      <div class="row">
+        <button type="button" class="secondary" id="saveRag">Сохранить</button>
+        <button type="button" class="secondary" id="ragCheck">Проверить</button>
+      </div>
+      <div id="ragStatus" class="status" style="overflow-wrap:anywhere" aria-live="polite"></div>
     </div>
   </details>
 
@@ -1797,6 +1839,112 @@ document.getElementById('saveLms').onclick = () => savePartial(collectLms(), 'lm
 
 document.getElementById('saveHa').onclick = () => savePartial(collectHa(), 'haStatus');
 
+function collectRag() {
+  const clear = document.getElementById('rag_token_clear');
+  return {
+    rag_enabled: val('rag_enabled'),
+    rag_mcp_url: val('rag_mcp_url'),
+    rag_token: val('rag_token'),
+    rag_token_clear: clear && clear.checked ? '1' : '0',
+  };
+}
+function setRagStatus(text, kind) {
+  // kind: ok | err | busy | muted | ''
+  const el = document.getElementById('ragStatus');
+  if (!el) return;
+  clearTimeout(_statusTimers['ragStatus']);
+  const prefix = kind === 'ok' ? '✓ ' : kind === 'err' ? '✗ ' : kind === 'busy' ? '⏳ ' : '';
+  el.textContent = prefix + (text || '');
+  el.className = 'status' + (kind === 'ok' ? ' ok' : kind === 'err' ? ' err' : kind === 'busy' ? ' busy' : '');
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  if (kind === 'ok' && text && text.indexOf('Сохранено') === 0) {
+    _statusTimers['ragStatus'] = setTimeout(() => { el.textContent = ''; }, 8000);
+  }
+}
+document.getElementById('saveRag').onclick = async () => {
+  const btn = document.getElementById('saveRag');
+  const checkBtn = document.getElementById('ragCheck');
+  const payload = collectRag();
+  await withBusy(btn, async () => {
+    if (checkBtn) checkBtn.disabled = true;
+    try {
+      setRagStatus('Сохраняю…', 'busy');
+      const r = await api('/api/settings', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const saved = (r && r.saved) || {};
+      const st = (r && r.settings) || {};
+      if (st.rag_enabled !== undefined) setVal('rag_enabled', st.rag_enabled);
+      if (st.rag_mcp_url !== undefined) setVal('rag_mcp_url', st.rag_mcp_url);
+      if (st.rag_token !== undefined) setVal('rag_token', st.rag_token);
+      const clear = document.getElementById('rag_token_clear');
+      if (clear) clear.checked = false;
+      let msg = '';
+      let kind = 'ok';
+      if (saved.rag_mcp_url === '_reject_url_') {
+        msg = 'Адрес не сохранён: только локальная сеть и http. Прежний адрес не изменён.';
+        kind = 'err';
+        if (saved.rag_enabled !== undefined || saved.rag_token === '••••' || saved.rag_token === '') {
+          msg += ' Остальные поля записаны.';
+        }
+      } else if (saved.rag_token === '_reject_token_') {
+        msg = 'Токен не сохранён: пробелы внутри недопустимы.';
+        kind = 'err';
+      } else if (payload.rag_token_clear === '1') {
+        msg = 'Сохранено. Токен удалён';
+        if (payload.rag_token && !payload.rag_token.startsWith('••••')) {
+          msg += ', набранный текст не записан';
+        }
+        msg += '.';
+        if (payload.rag_enabled === '0') msg = 'Сохранено. Поиск ассистентом выключен. Токен удалён.';
+      } else if (payload.rag_enabled === '0') {
+        msg = 'Сохранено. Поиск ассистентом выключен.';
+      } else {
+        msg = 'Сохранено';
+      }
+      setRagStatus(msg, kind);
+    } catch (e) {
+      setRagStatus(String(e.message || e), 'err');
+    } finally {
+      if (checkBtn) checkBtn.disabled = false;
+    }
+  });
+};
+document.getElementById('ragCheck').onclick = async () => {
+  const btn = document.getElementById('ragCheck');
+  const saveBtn = document.getElementById('saveRag');
+  await withBusy(btn, async () => {
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      setRagStatus('Проверяю…', 'busy');
+      const r = await api('/api/rag/check', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          rag_mcp_url: val('rag_mcp_url'),
+          rag_token: val('rag_token'),
+        }),
+      });
+      const health = r.health || 'unreachable';
+      let text = r.message || '';
+      let kind = 'err';
+      if (health === 'ok') kind = 'ok';
+      else if (health === 'degraded') kind = 'muted';
+      else if (health === 'down' || health === 'unreachable') kind = 'err';
+      if (r.assistant_off) text += (text ? ' ' : '') + 'Ассистент документы не ищет.';
+      if (r.no_token) text += (text ? ' ' : '') + 'Токен не задан, список коллекций не запрашивался.';
+      if (r.collections_note) text += (text ? ' ' : '') + r.collections_note;
+      if (r.dirty_url) text += (text ? ' ' : '') + 'В поле несохранённый адрес, он не проверялся.';
+      if (r.dirty_token) text += (text ? ' ' : '') + 'В поле несохранённый токен, он не проверялся.';
+      setRagStatus(text || 'Нет связи.', kind);
+    } catch (e) {
+      setRagStatus('Нет связи.', 'err');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+};
+
 document.querySelectorAll('input[name=mode]').forEach(r => {
   r.addEventListener('change', async () => {
     try {
@@ -1886,7 +2034,7 @@ _start_time = time.time()
 _lock = threading.Lock()
 
 
-SECRET_KEYS = ('tts_gcloud_key', 'tts_yandex_key', 'ha_token', 'jk_api_key', 'ts_pass', 'tmdb_key')
+SECRET_KEYS = ('tts_gcloud_key', 'tts_yandex_key', 'ha_token', 'jk_api_key', 'ts_pass', 'tmdb_key', 'rag_token')
 SECRET_MASK = '••••'
 
 
@@ -1935,7 +2083,17 @@ def _secret_raw(key: str) -> str:
         v = os.getenv(env_key, '').strip()
         if v:
             return v
+        # RAG_TOKEN — только из окружения, без запасного пути через SQLite.
+        if key == 'rag_token':
+            return ''
     return (storage.get_setting(key, '') or '').strip()
+
+
+def _rag_env_get(key: str, default: str = '') -> str:
+    env_key = RAG_ENV.get(key, '')
+    if env_key:
+        return (os.environ.get(env_key, '') or '').strip() or default
+    return default
 
 
 def _get_settings() -> dict:
@@ -1944,10 +2102,17 @@ def _get_settings() -> dict:
     for key, default in DEFAULT_SETTINGS.items():
         if key == 'model_mode':
             continue
+        if key in RAG_ENV:
+            out[key] = _rag_env_get(key, default)
+            continue
         out[key] = storage.get_setting(key, default)
     for key in SECRET_KEYS:           # ключи не уходят в браузер
         v = _secret_raw(key)
         out[key] = _mask_secret(v)
+    # Флаг и URL RAG — только из .env
+    enabled = _rag_env_get('rag_enabled', '0').lower()
+    out['rag_enabled'] = '1' if enabled in ('1', 'true', 'yes', 'on') else '0'
+    out['rag_mcp_url'] = _rag_env_get('rag_mcp_url', '')
     return out
 
 
@@ -2002,14 +2167,46 @@ def _save_settings(payload: dict) -> dict:
             saved[key] = SECRET_MASK  # маска или пусто — ключ не меняется
             continue
         if key in SECRET_KEYS and value.strip():
+            cleaned = value.strip()
+            if key == 'rag_token' and any(ch.isspace() for ch in cleaned):
+                saved[key] = '_reject_token_'
+                continue
             env_key = SECRET_ENV[key]
             try:
-                _env_set(env_key, value.strip())
-                os.environ[env_key] = value.strip()
+                _env_set(env_key, cleaned)
+                os.environ[env_key] = cleaned
                 storage.set_setting(key, '')
                 saved[key] = SECRET_MASK
             except OSError as exc:
                 print(f'[WEB] не сохранён {env_key}: {exc}')
+            continue
+        if key == 'rag_enabled':
+            flag = '1' if value.strip() in ('1', 'true', 'yes', 'on') else '0'
+            try:
+                _env_set('RAG_ENABLED', flag)
+                os.environ['RAG_ENABLED'] = flag
+                saved[key] = flag
+            except OSError as exc:
+                print(f'[WEB] не сохранён RAG_ENABLED: {exc}')
+            continue
+        if key == 'rag_mcp_url':
+            url = value.strip()
+            if url:
+                try:
+                    import rag_client
+                    rag_client.validate_mcp_url(url, expect_path='/mcp')
+                except Exception:
+                    saved[key] = '_reject_url_'
+                    continue
+            try:
+                _env_set('RAG_MCP_URL', url)
+                if url:
+                    os.environ['RAG_MCP_URL'] = url
+                else:
+                    os.environ.pop('RAG_MCP_URL', None)
+                saved[key] = url
+            except OSError as exc:
+                print(f'[WEB] не сохранён RAG_MCP_URL: {exc}')
             continue
         if key in ('sound_cue_wake', 'sound_cue_accept') and value not in ('0', '1'):
             continue
@@ -2761,6 +2958,73 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print('[WEB] проверка Jackett:', type(exc).__name__)
                 self._json(200, {'ok': False, 'message': 'нет связи'})
+            return
+        if path == '/api/rag/check':
+            try:
+                import rag_client
+                saved_url = (os.environ.get('RAG_MCP_URL', '') or '').strip()
+                form_url = str(payload.get('rag_mcp_url') or '').strip()
+                form_token = str(payload.get('rag_token') or '')
+                dirty_url = bool(form_url) and form_url != saved_url
+                mask = SECRET_MASK
+                dirty_token = bool(form_token.strip()) and not form_token.startswith(mask)
+                out: dict = {
+                    'ok': False,
+                    'health': 'unreachable',
+                    'message': '',
+                    'assistant_off': not rag_client.client_enabled(),
+                    'no_token': rag_client.rag_token() is None,
+                    'collections_note': '',
+                    'dirty_url': dirty_url,
+                    'dirty_token': dirty_token,
+                }
+                if not saved_url:
+                    out['message'] = 'Укажите адрес и сохраните.'
+                    print('[WEB] проверка RAG: empty')
+                    self._json(200, out)
+                    return
+                try:
+                    rag_client.validate_mcp_url(saved_url, expect_path='/mcp')
+                except ValueError:
+                    out['message'] = 'Адрес только в локальной сети, по http.'
+                    print('[WEB] проверка RAG: bad_url')
+                    self._json(200, out)
+                    return
+                health = rag_client.health(saved_url)
+                out['health'] = health
+                if health == 'ok':
+                    out['ok'] = True
+                    out['message'] = 'Поиск доступен.'
+                elif health == 'degraded':
+                    out['ok'] = True
+                    out['message'] = 'Поиск частично доступен.'
+                elif health == 'down':
+                    out['message'] = 'Поиск недоступен.'
+                else:
+                    out['message'] = 'Нет связи.'
+                print(f'[WEB] проверка RAG: health={health}')
+                if health in ('ok', 'degraded', 'down') and rag_client.rag_token() is not None:
+                    cols = rag_client.list_collections(saved_url)
+                    if cols is None:
+                        out['collections_note'] = 'Список коллекций недоступен.'
+                    elif not cols:
+                        out['collections_note'] = 'Коллекций нет.'
+                    else:
+                        parts = [f"{c['id']} ({c['status']})" for c in cols]
+                        out['collections_note'] = 'Коллекции: ' + ', '.join(parts) + '.'
+                self._json(200, out)
+            except Exception as exc:
+                print('[WEB] проверка RAG:', type(exc).__name__)
+                self._json(200, {
+                    'ok': False,
+                    'health': 'unreachable',
+                    'message': 'Нет связи.',
+                    'assistant_off': False,
+                    'no_token': False,
+                    'collections_note': '',
+                    'dirty_url': False,
+                    'dirty_token': False,
+                })
             return
         if path == '/api/tts/test':
             text = str(payload.get('text') or 'Проверка связи. Слышно меня?').strip()[:300]

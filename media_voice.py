@@ -129,7 +129,7 @@ def reset_dialog() -> None:
         _dialog = None
 
 
-def _clip(text: str, limit: int = 120) -> str:
+def _clip(text: object, limit: int = 120) -> str:
     return ' '.join(str(text or '').split())[:limit]
 
 
@@ -747,7 +747,8 @@ def _yt_neighbor(direction: str) -> str:
     video, err = youtube_ctx.neighbor_video(direction)
     if err:
         return err
-    assert video is not None
+    if video is None:
+        return 'Не нашёл ролик'
     phrase = cast_media.play_youtube_id(video['id'], video.get('title') or '', meta=video)
     if not phrase.startswith('Включаю'):
         return phrase

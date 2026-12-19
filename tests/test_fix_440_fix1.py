@@ -52,7 +52,7 @@ class BackupScriptTests(unittest.TestCase):
 
     def test_backup_service_description_local(self):
         svc = (DIST / 'gemini-assistant-backup.service').read_text(encoding='utf-8')
-        self.assertRegex(svc, re.compile(r'local', re.I))
+        self.assertRegex(svc, re.compile(r'local|локальн', re.I))
         self.assertNotRegex(svc, re.compile(r'\bNAS\b'))
 
 
